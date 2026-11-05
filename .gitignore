@@ -1,0 +1,26 @@
+# Local environment and secrets
+env/
+venv/
+.venv/
+.env
+.env.*
+!.env.example
+.local_secret_key
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local database and uploaded files
+*.sqlite3
+*.sqlite3-*
+media/
+staticfiles/
+*.log
+
+# Editors
+.vscode/
+.idea/
