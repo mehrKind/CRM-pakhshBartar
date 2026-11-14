@@ -163,7 +163,7 @@ class ReportContext:
         return {**{k: (str(v) if k == "quantity_kg" else money(v)) if isinstance(v, Decimal) else v for k, v in current.items()}, "quantity_by_unit": {unit: str(qty) for unit, qty in self.current["quantity"].items()}, "changes": {k: percent(v, previous[k]) if self.compare else None for k, v in current.items()}}
 
     def meta(self):
-        return {"as_of": self.as_of.isoformat(), "previous_end": self.previous_end.isoformat(), "start_date": self.start.isoformat(), "end_date": self.end.isoformat(), "previous_start_date": self.prev_start.isoformat(), "compare_previous": self.compare, "currency": "toman", "timezone": self.policy["timezone"], "policy": self.policy, "has_sales": self.current["order_count"] > 0, "scope": "self" if self.marketer_scope is not None else "all"}
+        return {"as_of": self.as_of.isoformat(), "previous_end": self.previous_end.isoformat(), "start_date": self.start.isoformat(), "end_date": self.end.isoformat(), "previous_start_date": self.prev_start.isoformat(), "compare_previous": self.compare, "currency": "rial", "timezone": self.policy["timezone"], "policy": self.policy, "has_sales": self.current["order_count"] > 0, "scope": "self" if self.marketer_scope is not None else "all"}
 
     def series(self, values):
         return [{"date": (self.start + timedelta(days=i)).isoformat(), "value": money(values.get((self.start + timedelta(days=i)).isoformat(), ZERO)) if self.at(self.start + timedelta(days=i)) < self.as_of else None} for i in range((self.end - self.start).days)]
@@ -261,7 +261,7 @@ class ReportContext:
         rows = [x for x in self.customer_rows() if x["orders"]]
         products = [{**x, "sales": money(x["sales"]), "profit": money(x["profit"]), "quantity": str(x["quantity"])} for x in self.current["products"].values()]
         marketers = self.marketers_report(params)
-        return {"meta": self.meta(), "summary": self.summary(), "series": self.series(self.current["series"]), "profitable_customers": sorted([x for x in rows if Decimal(x["profit"]) > 0], key=lambda x: (-Decimal(x["profit"]), x["id"]))[:3], "low_profit_customers": sorted(rows, key=lambda x: (Decimal(x["margin"]) if x["margin"] is not None else Decimal("Infinity"), x["id"]))[:3], "top_products": sorted(products, key=lambda x: (-Decimal(x["sales"]), x["id"]))[:3], "profitable_products": sorted(products, key=lambda x: (-Decimal(x["profit"]), x["id"]))[:3], "marketers": marketers["marketers"]}
+        return {"meta": self.meta(), "summary": self.summary(), "series": self.series(self.current["series"]), "top_customers": sorted(rows, key=lambda x: (-Decimal(x["sales"]), x["id"]))[:3], "profitable_customers": sorted([x for x in rows if Decimal(x["profit"]) > 0], key=lambda x: (-Decimal(x["profit"]), x["id"]))[:3], "low_profit_customers": sorted(rows, key=lambda x: (Decimal(x["margin"]) if x["margin"] is not None else Decimal("Infinity"), x["id"]))[:3], "top_products": sorted(products, key=lambda x: (-Decimal(x["sales"]), x["id"]))[:3], "profitable_products": sorted(products, key=lambda x: (-Decimal(x["profit"]), x["id"]))[:3], "marketers": marketers["marketers"]}
 
 
 

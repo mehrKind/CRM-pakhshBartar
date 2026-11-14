@@ -18,7 +18,7 @@ from sales.views import IsManager
 from sales.models import Product
 from sales.serializers import ProductSerializer
 from .models import Purchase, PurchaseExpense
-from .serializers import PurchaseSerializer, ExpenseSerializer, refresh_prices
+from .serializers import PurchaseSerializer, ExpenseSerializer, refresh_prices, expense_total
 
 class Pagination(PageNumberPagination):
     page_size=20
@@ -49,8 +49,8 @@ class PurchaseViewSet(viewsets.ModelViewSet):
                 if key=='opening_stock':continue
                 if key=='product_name':same=value==existing.product.name
                 elif key=='expenses':
-                    norm=lambda values:[(r['kind'],str(Decimal(str(r['amount'])).normalize()),r.get('description','')) for r in values]
-                    same=norm(value)==norm(list(existing.expenses.values('kind','amount','description')))
+                    norm=lambda values:[(r['kind'],str(Decimal(str(r['amount'])).normalize()),r.get('description',''),r.get('basis','TOTAL')) for r in values]
+                    same=norm(value)==norm(list(existing.expenses.values('kind','amount','description','basis')))
                 else:same=getattr(existing,key,None)==value
                 if not same:raise ValidationError('این درخواست قبلاً ثبت شده است؛ خرید ذخیره‌شده را از فهرست ویرایش کنید.')
             return Response(self.get_serializer(existing).data,status=200)
@@ -104,6 +104,9 @@ class PurchaseViewSet(viewsets.ModelViewSet):
     @action(detail=True,methods=['get','post'],url_path='image')
     def image(self,request,pk=None):
         purchase=self.get_object()
+        if request.user.role != 'MANAGER':
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('تصویر فاکتور خرید فقط برای مدیر مجاز است.')
         if request.method=='GET':
             if not purchase.image:raise NotFound('تصویری ثبت نشده است.')
             try:response=FileResponse(purchase.image.open('rb'),content_type='application/octet-stream')
@@ -134,7 +137,7 @@ class PurchaseViewSet(viewsets.ModelViewSet):
         product=Product.objects.select_for_update().get(pk=purchase.product_id)
         instance=get_object_or_404(purchase.expenses.all(),pk=expense_id) if expense_id else None
         if request.method in {'PATCH','DELETE'} and instance is None:raise NotFound('هزینه را مشخص کنید.')
-        old=instance.amount*(-1 if instance.kind=='DISCOUNT' else 1) if instance else Decimal(0)
+        old=instance.total_amount*(-1 if instance.kind=='DISCOUNT' else 1) if instance else Decimal(0)
         if request.method=='DELETE':
             if purchase.total_cost-old<0:raise ValidationError('حذف این هزینه باعث منفی شدن بهای خرید می‌شود.')
             instance.delete();refresh_prices(product)
@@ -142,6 +145,7 @@ class PurchaseViewSet(viewsets.ModelViewSet):
         serializer=ExpenseSerializer(instance,data=request.data,partial=request.method=='PATCH');serializer.is_valid(raise_exception=True)
         kind=serializer.validated_data.get('kind',instance.kind if instance else None)
         amount=serializer.validated_data.get('amount',instance.amount if instance else Decimal(0))
+        amount=expense_total({'amount':amount,'basis':serializer.validated_data.get('basis',instance.basis if instance else 'TOTAL')},purchase.quantity,purchase.package_count)
         if purchase.total_cost-old+amount*(-1 if kind=='DISCOUNT' else 1)<0:raise ValidationError('تخفیف از هزینه خرید بیشتر است.')
         serializer.save(purchase=purchase);refresh_prices(product)
         return Response(serializer.data,status=201 if instance is None else 200)

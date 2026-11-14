@@ -38,7 +38,7 @@ class Purchase(models.Model):
     @property
     def base_cost(self): return (self.quantity*self.unit_price).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
     @property
-    def extra_cost(self): return sum((-x.amount if x.kind=='DISCOUNT' else x.amount for x in self.expenses.all()),Decimal(0))
+    def extra_cost(self): return sum((-x.total_amount if x.kind=='DISCOUNT' else x.total_amount for x in self.expenses.all()),Decimal(0))
     @property
     def total_cost(self): return self.base_cost+self.extra_cost
 
@@ -53,7 +53,13 @@ class PurchaseExpense(models.Model):
     purchase = models.ForeignKey(Purchase,on_delete=models.CASCADE,related_name='expenses')
     kind = models.CharField(max_length=15,choices=Kind.choices)
     amount = models.DecimalField(max_digits=18,decimal_places=2,validators=[MinValueValidator(0)])
+    basis = models.CharField(max_length=10, choices=[('TOTAL','کل خرید'),('KG','هر کیلو'),('CARTON','هر کارتن')], default='TOTAL')
     description = models.TextField(max_length=500,blank=True)
+    @property
+    def total_amount(self):
+        multiplier = self.purchase.quantity if self.basis == 'KG' else self.purchase.package_count if self.basis == 'CARTON' else 1
+        return (self.amount * multiplier).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
     class Meta:
         ordering = ['id']
         constraints=[models.CheckConstraint(condition=Q(amount__gte=0),name='purchase_expense_nonnegative')]

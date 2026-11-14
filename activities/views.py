@@ -1,3 +1,4 @@
+from system_settings.policy import explicitly_allowed
 from datetime import datetime, time
 from zoneinfo import ZoneInfo
 from pathlib import Path
@@ -75,7 +76,7 @@ class ActivityViewSet(viewsets.ModelViewSet):
 
     def _ensure_write(self, instance=None):
         user = self.request.user
-        if user.role == "MANAGER":
+        if user.role == "MANAGER" or explicitly_allowed(self.request):
             return
         if user.role == "MARKETER" and (instance is None or instance.marketer_id == user.id):
             return
@@ -100,7 +101,7 @@ class ActivityViewSet(viewsets.ModelViewSet):
         if request.user.role == "MARKETER":
             customers = customers.filter(assigned_marketer=request.user)
             marketers = marketers.filter(pk=request.user.pk)
-        elif request.user.role != "MANAGER":
+        elif request.user.role != "MANAGER" and not explicitly_allowed(request):
             raise PermissionDenied("اجازه ثبت فعالیت ندارید.")
         q = request.query_params.get("search", "").strip()
         if q:

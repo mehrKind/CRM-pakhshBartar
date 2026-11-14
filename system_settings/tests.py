@@ -29,7 +29,7 @@ class SettingsTests(APITestCase):
         matrix=base_matrix('MARKETER');matrix['activities']['view']=False
         r=self.client.put(f'/api/settings/users/{pk}/access/',{'matrix':matrix},format='json');self.assertEqual(r.status_code,200,r.data)
         matrix['sales']['view']=True
-        self.assertEqual(self.client.put(f'/api/settings/users/{pk}/access/',{'matrix':matrix},format='json').status_code,400)
+        self.assertEqual(self.client.put(f'/api/settings/users/{pk}/access/',{'matrix':matrix},format='json').status_code,200)
         login=self.client.post('/api/accounts/login/',{'role':'MARKETER','password':'NewUser!9284strong'})
         self.assertEqual(login.status_code,200,login.data)
         self.client.credentials(HTTP_AUTHORIZATION='Bearer '+login.data['access'])

@@ -1,4 +1,5 @@
 from pathlib import Path
+from system_settings.policy import explicitly_allowed
 from django.conf import settings
 from rest_framework import serializers
 from .models import Activity, ActivityAttachment
@@ -31,13 +32,14 @@ class ActivitySerializer(serializers.ModelSerializer):
 
     def get_can_edit(self, obj):
         user = self.context["request"].user
-        return user.role == "MANAGER" or (user.role == "MARKETER" and obj.marketer_id == user.id)
+        from system_settings.policy import can_operation
+        return can_operation(user, 'activities', 'update')
 
     def validate(self, attrs):
         user = self.context["request"].user
         customer = attrs.get("customer", getattr(self.instance, "customer", None))
         marketer = attrs.get("marketer", getattr(self.instance, "marketer", None))
-        if user.role == "MARKETER":
+        if user.role == "MARKETER" and not explicitly_allowed(self.context["request"]):
             if marketer and marketer != user:
                 raise serializers.ValidationError({"marketer": "انتساب فعالیت به بازاریاب دیگر مجاز نیست."})
             if customer and customer.assigned_marketer_id != user.id:

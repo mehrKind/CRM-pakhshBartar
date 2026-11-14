@@ -32,7 +32,7 @@ python manage.py migrate
 
 ## نمونه ثبت داده
 
-قیمت و هزینه همه به **تومان** است. مقدارهای پولی را به‌صورت رشته اعشاری ارسال کنید.
+قیمت و هزینه همه به **ریال** است. مقدارهای پولی را به‌صورت رشته اعشاری ارسال کنید.
 ابتدا محصول:
 
 ```json
@@ -85,7 +85,7 @@ python manage.py migrate
 - فعال: خرید با مقدار خالص مثبت در ۳۰ روز اخیر؛ این معیار تحلیلی مستقل از فیلد دستی Customer.status است.
 - ریزش: حداقل ۶۰ روز بدون خرید؛ برای مشتری بدون خرید، از تاریخ ثبت حساب می‌شود.
 - سودآور: سود مثبت در دوره انتخاب‌شده.
-- VIP: سود دوره حداقل ۱۰ میلیون تومان؛ A حداقل ۵ میلیون؛ B حداقل ۱ میلیون؛ C سود مثبت حداقل ۰٫۰۱؛ D بقیه.
+- VIP: سود دوره حداقل ۱۰ میلیون ریال؛ A حداقل ۵ میلیون؛ B حداقل ۱ میلیون؛ C سود مثبت حداقل ۰٫۰۱؛ D بقیه.
 - امتیاز بازاریاب از ۱۰۰: فروش ۳۰، سود ۴۰، تعداد سفارش ۱۵، مشتری فعال ۱۵؛ هر معیار نسبت به بیشینه مثبت همان معیار میان بازاریاب‌های گزارش نرمال می‌شود. مقادیر منفی در امتیاز صفر می‌گیرند. تساوی‌ها با شناسه صعودی شکسته می‌شوند. این امتیاز گزارش در فیلد دستی مدل ذخیره نمی‌شود.
 
 سود = فروش پس از تخفیف و مرجوعی − هزینه اقلام خالص − `operating_cost` سفارش.
@@ -140,3 +140,20 @@ manual_score or persisted performance fields. API performance_score and its
 calculation timestamp reflect the computed value; manual_score remains separate
 legacy metadata. No migration, training or ML is involved. ML is reserved for
 sales forecasting.
+
+
+## Rial, financial privacy and purchase expense basis
+
+All stored amounts are already rials. No conversion or data migration multiplies
+prices. The client groups digits with commas and uses rial labels. Non-manager
+DRF responses omit purchase prices, costs, profit/loss and margin fields,
+including nested reports, product lists and audit snapshots. Purchase invoice
+images are manager-only. Explicit resource/action grants no longer have a role
+ceiling, and are honored by formerly manager-only API permissions. Financial
+privacy remains mandatory independently of grants.
+
+PurchaseExpense.basis is TOTAL (legacy default), KG (rate times quantity), or
+CARTON (rate times package_count). CARTON requires a nonzero package count.
+Both nested purchase expenses and separate expense CRUD use this rule; product
+cost refresh uses the resulting total. Apply purchases migration 0003 before
+running this version. No existing amounts change.

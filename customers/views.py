@@ -1,3 +1,4 @@
+from system_settings.policy import explicitly_allowed
 from django.db import transaction
 from rest_framework import permissions, viewsets, filters
 from rest_framework.pagination import PageNumberPagination
@@ -142,7 +143,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
         }:
             raise PermissionDenied("اجازه ثبت مشتری نداری.")
 
-        if user.role != User.Role.MANAGER:
+        if user.role != User.Role.MANAGER and not explicitly_allowed(self.request):
             if "manual_score" in serializer.validated_data:
                 raise PermissionDenied(
                     "تعیین امتیاز دستی فقط برای مدیر مجاز است."
@@ -169,17 +170,17 @@ class CustomerViewSet(viewsets.ModelViewSet):
 
         new_marketer = data.get("assigned_marketer", old_marketer)
 
-        if user.role == User.Role.MARKETER:
+        if user.role == User.Role.MARKETER and not explicitly_allowed(self.request):
             if new_marketer != user:
                 raise PermissionDenied("تغییر بازاریاب مسئول مجاز نیست.")
             if "manual_score" in data or "status" in data:
                 raise PermissionDenied("تغییر این فیلدها مجاز نیست.")
 
-        elif user.role == User.Role.SECRETARY:
+        elif user.role == User.Role.SECRETARY and not explicitly_allowed(self.request):
             if "manual_score" in data:
                 raise PermissionDenied("تغییر امتیاز فقط برای مدیر مجاز است.")
 
-        elif user.role != User.Role.MANAGER:
+        elif user.role != User.Role.MANAGER and not explicitly_allowed(self.request):
             raise PermissionDenied("اجازه ویرایش مشتری را نداری.")
 
         with transaction.atomic():
@@ -198,7 +199,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
                 )
 
     def perform_destroy(self, instance):
-        if self.request.user.role != User.Role.MANAGER:
+        if self.request.user.role != User.Role.MANAGER and not explicitly_allowed(self.request):
             raise PermissionDenied(
                 "فقط مدیر اجازه حذف مشتری را دارد."
             )
@@ -206,7 +207,7 @@ class CustomerViewSet(viewsets.ModelViewSet):
 
     @action(detail=True, methods=["get", "post"], url_path="notes")
     def notes(self, request, pk=None):
-        if request.user.role != User.Role.MANAGER:
+        if request.user.role != User.Role.MANAGER and not explicitly_allowed(request):
             raise PermissionDenied(
                 "یادداشت‌های مدیریتی فقط برای مدیر قابل دسترسی است."
             )

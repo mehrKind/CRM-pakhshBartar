@@ -23,3 +23,20 @@ def base_matrix(role):
         for r in ['customers','activities','reports']: matrix[r]['view']=True
         for o in ['create','update']: matrix['customers'][o]=True
     return matrix
+
+
+def explicitly_allowed(request):
+    if not request.user.is_authenticated: return False
+    if request.user.role == 'MANAGER': return True
+    from .models import AccessPolicy
+    policy = AccessPolicy.objects.filter(user=request.user).first()
+    resource = resource_for(request.path)
+    return bool(policy and policy.matrix.get(resource, {}).get(operation_for(request), False))
+
+def can_operation(user, resource, operation):
+    if not user.is_authenticated: return False
+    if user.role == 'MANAGER': return True
+    from .models import AccessPolicy
+    policy = AccessPolicy.objects.filter(user=user).first()
+    row = policy.matrix.get(resource) if policy else None
+    return bool((row if row is not None else base_matrix(user.role).get(resource, {})).get(operation, False))

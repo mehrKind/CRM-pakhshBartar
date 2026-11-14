@@ -121,13 +121,12 @@ class UsersViewSet(ManagerOnly,viewsets.ModelViewSet):
             if user.role=='MANAGER': raise ValidationError('دسترسی کامل مدیر قابل محدود کردن نیست.')
             data=request.data.get('matrix')
             if not isinstance(data,dict) or set(data)!=set(RESOURCES): raise ValidationError('ماتریس دسترسی کامل نیست.')
-            base=base_matrix(user.role)
             for name,row in data.items():
                 if not isinstance(row,dict) or set(row)!=set(OPERATIONS) or any(type(v) is not bool for v in row.values()): raise ValidationError('دسترسی نامعتبر است.')
-                if any(value and not base[name][op] for op,value in row.items()): raise ValidationError('مجوز انتخاب‌شده خارج از دسترسی نقش کاربر است.')
+
             with transaction.atomic(): AccessPolicy.objects.update_or_create(user=user, defaults={'matrix':data})
             matrix=data
-        return Response({'matrix':matrix,'ceiling':base_matrix(user.role),'locked':user.role=='MANAGER','resources':RESOURCES,'operations':OPERATIONS})
+        return Response({'matrix':matrix,'ceiling':{name:{op:True for op in OPERATIONS} for name in RESOURCES},'locked':user.role=='MANAGER','resources':RESOURCES,'operations':OPERATIONS})
 
 class AuditSerializer(serializers.ModelSerializer):
     actor_role=serializers.CharField(source='actor.role',read_only=True,default='')

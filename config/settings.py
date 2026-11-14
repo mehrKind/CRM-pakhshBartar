@@ -46,6 +46,8 @@ INSTALLED_APPS = [
 AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
+    'system_settings.privacy.FinancialPrivacyMiddleware',
+    'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
@@ -57,6 +59,13 @@ MIDDLEWARE = [
 ]
 
 ROOT_URLCONF = 'config.urls'
+
+CORS_ALLOWED_ORIGINS = [
+    'http://5.56.134.77',
+    'http://localhost',
+    'http://127.0.0.1',
+]
+CORS_URLS_REGEX = r'^/api/.*$'
 
 TEMPLATES = [
     {

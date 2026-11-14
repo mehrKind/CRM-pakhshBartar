@@ -8,6 +8,13 @@ from sales.models import Product
 from .models import Purchase, PurchaseExpense
 
 
+def expense_total(expense, quantity, cartons):
+    basis = expense.get('basis', 'TOTAL')
+    if basis == 'CARTON' and not cartons:
+        raise serializers.ValidationError({'package_count':'برای هزینه به‌ازای کارتن، تعداد کارتن را وارد کنید.'})
+    return (expense['amount'] * (quantity if basis == 'KG' else cartons if basis == 'CARTON' else 1)).quantize(Decimal('0.01'), rounding=ROUND_HALF_UP)
+
+
 def refresh_prices(product):
     latest=product.purchases.order_by('-purchased_at','-id').prefetch_related('expenses').first()
     if latest:
@@ -17,13 +24,15 @@ def refresh_prices(product):
 
 
 class ExpenseSerializer(serializers.ModelSerializer):
+    total_amount=serializers.DecimalField(max_digits=18,decimal_places=2,read_only=True)
     class Meta:
         model=PurchaseExpense
-        fields=['id','kind','amount','description']
+        fields=['id','kind','amount','basis','total_amount','description']
         read_only_fields=['id']
 
 
 class PurchaseSerializer(serializers.ModelSerializer):
+    unit_price=serializers.DecimalField(max_digits=18,decimal_places=2,min_value=0,required=False)
     client_reference=serializers.UUIDField(required=False)
     product=serializers.PrimaryKeyRelatedField(queryset=Product.objects.all(),required=False)
     product_name=serializers.CharField(max_length=200,required=False)
@@ -51,10 +60,20 @@ class PurchaseSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'client_reference':'شناسه ثبت قابل تغییر نیست.'})
         if not self.instance and not attrs.get('product') and not attrs.get('product_name'):
             raise serializers.ValidationError({'product':'محصول را انتخاب یا نام محصول جدید را وارد کنید.'})
+        request=self.context.get('request')
+        if request and request.user.role != 'MANAGER':
+            product=attrs.get('product',self.instance.product if self.instance else None)
+            if not product:
+                raise serializers.ValidationError({'product':'محصول جدید و قیمت خرید را مدیر باید ثبت کند.'})
+            attrs['unit_price']=self.instance.unit_price if self.instance else product.cost_price
+        if not self.instance and 'unit_price' not in attrs:
+            raise serializers.ValidationError({'unit_price':'قیمت خرید را وارد کنید.'})
         quantity=attrs.get('quantity',self.instance.quantity if self.instance else Decimal(0))
         price=attrs.get('unit_price',self.instance.unit_price if self.instance else Decimal(0))
         expenses=attrs.get('expenses',None)
-        extra=sum((-e['amount'] if e['kind']=='DISCOUNT' else e['amount'] for e in expenses),Decimal(0)) if expenses is not None else self.instance.extra_cost if self.instance else Decimal(0)
+        if expenses is None and self.instance:
+            expenses=list(self.instance.expenses.values('kind','amount','basis','description'))
+        extra=sum(((-1 if e['kind']=='DISCOUNT' else 1)*expense_total(e, quantity, attrs.get('package_count',self.instance.package_count if self.instance else 0)) for e in expenses),Decimal(0)) if expenses is not None else self.instance.extra_cost if self.instance else Decimal(0)
         if (quantity*price).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)+extra<0: raise serializers.ValidationError({'expenses':'تخفیف نمی‌تواند از کل هزینه خرید بیشتر باشد.'})
         return attrs
     @transaction.atomic
@@ -77,7 +96,7 @@ class PurchaseSerializer(serializers.ModelSerializer):
     def update(self,instance,data):
         instance=Purchase.objects.select_for_update().get(pk=instance.pk)
         current_expenses=data.get('expenses')
-        extra=sum((-e['amount'] if e['kind']=='DISCOUNT' else e['amount'] for e in current_expenses),Decimal(0)) if current_expenses is not None else instance.extra_cost
+        extra=sum(((-1 if e['kind']=='DISCOUNT' else 1)*expense_total(e, data.get('quantity',instance.quantity),data.get('package_count',instance.package_count)) for e in current_expenses),Decimal(0)) if current_expenses is not None else instance.extra_cost
         if (data.get('quantity',instance.quantity)*data.get('unit_price',instance.unit_price)).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)+extra<0:
             raise serializers.ValidationError({'expenses':'تخفیف از بهای خرید بیشتر است.'})
         old_id=instance.product_id;new_id=data.get('product',instance.product).pk

@@ -1,3 +1,4 @@
+from system_settings.policy import explicitly_allowed
 from .staff_dashboard import staff_overview
 from django.db.models import Count
 from rest_framework import generics, permissions, filters
@@ -51,7 +52,7 @@ class MarketerListCreateView(generics.ListCreateAPIView):
             customer_count=Count("user__assigned_customers")
         ).order_by("-created_at", "-id")
 
-        if user.role == User.Role.MANAGER:
+        if user.role == User.Role.MANAGER or explicitly_allowed(self.request):
             return queryset
 
         if user.role == User.Role.MARKETER:
@@ -65,7 +66,7 @@ class MarketerListCreateView(generics.ListCreateAPIView):
         return MarketerSerializer
 
     def create(self, request, *args, **kwargs):
-        if request.user.role != User.Role.MANAGER:
+        if request.user.role != User.Role.MANAGER and not explicitly_allowed(request):
             raise PermissionDenied("فقط مدیر می‌تواند بازاریاب بسازد.")
         return super().create(request, *args, **kwargs)
 
@@ -83,7 +84,7 @@ class MarketerDetailView(generics.RetrieveUpdateDestroyAPIView):
             customer_count=Count("user__assigned_customers")
         ).order_by("-created_at", "-id")
 
-        if user.role == User.Role.MANAGER:
+        if user.role == User.Role.MANAGER or explicitly_allowed(self.request):
             return queryset
 
         if user.role == User.Role.MARKETER:
@@ -95,7 +96,7 @@ class MarketerDetailView(generics.RetrieveUpdateDestroyAPIView):
         obj = super().get_object()
 
         if self.request.method in {"PATCH", "DELETE"}:
-            if self.request.user.role != User.Role.MANAGER:
+            if self.request.user.role != User.Role.MANAGER and not explicitly_allowed(self.request):
                 raise PermissionDenied(
                     "فقط مدیر می‌تواند پروفایل بازاریاب را ویرایش کند."
                 )
@@ -137,13 +138,19 @@ def dashboard(request):
         "inactive_customers": customers.filter(status="INACTIVE").count(),
     }
 
-    if user.role == User.Role.MANAGER:
+    if user.role == User.Role.MANAGER or explicitly_allowed(request):
         stats["total_marketers"] = MarketerProfile.objects.filter(
             is_active=True,
             user__is_active=True,
         ).count()
 
+    from system_settings.policy import base_matrix
+    from system_settings.models import AccessPolicy
+    access = base_matrix(user.role)
+    custom = AccessPolicy.objects.filter(user=user).first()
+    if custom and user.role != 'MANAGER': access.update(custom.matrix)
     return Response({
+        "access": access,
         "user": {
             "id": user.id,
             "username": user.username,
@@ -209,7 +216,7 @@ class MarketerNotesView(MarketerDetailView):
     pagination_class = MarketerListCreateView.Pagination
 
     def _profile(self):
-        if self.request.user.role != User.Role.MANAGER:
+        if self.request.user.role != User.Role.MANAGER and not explicitly_allowed(self.request):
             raise PermissionDenied("یادداشت‌های مدیریتی فقط برای مدیر قابل دسترسی است.")
         return self.get_object()
 

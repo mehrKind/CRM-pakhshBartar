@@ -1,3 +1,4 @@
+from system_settings.policy import explicitly_allowed
 from django.db import transaction
 from rest_framework import permissions, viewsets
 from rest_framework.decorators import action
@@ -10,7 +11,7 @@ from .serializers import ProductSerializer, OrderSerializer, LeadSerializer
 
 class IsManager(permissions.BasePermission):
     def has_permission(self, request, view):
-        return bool(request.user.is_authenticated and request.user.role == "MANAGER")
+        return bool(request.user.is_authenticated and (request.user.role == "MANAGER" or explicitly_allowed(request)))
 
 
 class ManagerViewSet(viewsets.ModelViewSet):

@@ -91,7 +91,7 @@ def insights(params):
     else:
         alerts = []
         for r in product_rows:
-            if Decimal(r["profit"])<0: alerts.append({"key":f"product_loss_{r['id']}","title":f"فروش زیان‌ده: {r['name']}","detail":f"سود خالص {r['profit']} تومان", "severity":"danger"})
+            if Decimal(r["profit"])<0: alerts.append({"key":f"product_loss_{r['id']}","title":f"فروش زیان‌ده: {r['name']}","detail":f"سود خالص {r['profit']} ریال", "severity":"danger"})
         change = summary["changes"]["sales"]
         if change is not None and Decimal(change)<-20: alerts.append({"key":"sales_decline","title":"کاهش فروش بیش از ۲۰٪", "detail":f"تغییر نسبت به دوره قبل: {change}٪", "severity":"warning"})
         if any(not o.region for o in selected): alerts.append({"key":"unknown_region","title":"منطقه برخی سفارش‌ها مشخص نیست", "detail":"برای سفارش‌های جدید، منطقه مشتری را ثبت کنید.", "severity":"info"})
