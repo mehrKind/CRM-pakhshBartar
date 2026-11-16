@@ -7,6 +7,7 @@ from django.utils import timezone
 
 
 class Product(models.Model):
+    include_in_daily_cream_report = models.BooleanField("خامه در گزارش روزانه حسابداری", default=False, help_text="برای محصولات خامه‌ای که باید در جمع کیلوگرم گزارش روزانه باشند فعال کنید.")
     name = models.CharField(max_length=200)
     sku = models.CharField(max_length=80, unique=True)
     unit = models.CharField(max_length=30, default="kg")

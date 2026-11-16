@@ -24,3 +24,6 @@ staticfiles/
 # Editors
 .vscode/
 .idea/
+
+# Temporary document inspection and generated previews
+tmp/

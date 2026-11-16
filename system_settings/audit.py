@@ -4,7 +4,7 @@ from django.dispatch import receiver
 from .models import AuditEvent
 
 current_request = ContextVar('audit_request', default=None)
-EXCLUDED = {'password', 'token_version', 'last_login'}
+EXCLUDED = {'password', 'token_version', 'last_login', 'token_digest'}
 APPS = {'accounts','customers','activities','sales','purchases','notifications','system_settings'}
 
 def watched(sender):

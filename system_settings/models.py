@@ -1,6 +1,9 @@
 from django.conf import settings
 from django.core.serializers.json import DjangoJSONEncoder
 from django.db import models
+from decimal import Decimal
+from django.core.validators import MinValueValidator
+from django.utils import timezone
 
 class AccessPolicy(models.Model):
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='access_policy')
@@ -54,3 +57,70 @@ class AppRelease(models.Model):
                 raise ValidationError({'apk':'فایل APK معتبر نیست.'})
             finally:
                 self.apk.seek(0)
+
+
+class IntegrationToken(models.Model):
+    name = models.CharField('نام توکن', max_length=120, unique=True)
+    token_digest = models.CharField(max_length=64, unique=True, editable=False)
+    is_active = models.BooleanField('فعال', default=True)
+    expires_at = models.DateTimeField('انقضا (اختیاری)', null=True, blank=True)
+    last_used_at = models.DateTimeField('آخرین استفاده', null=True, editable=False)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'توکن گزارش حسابداری'
+        verbose_name_plural = 'توکن‌های گزارش حسابداری'
+    def __str__(self): return self.name
+    @staticmethod
+    def digest(secret):
+        from hashlib import sha256
+        return sha256(secret.encode('utf-8')).hexdigest()
+
+
+class AccountingReceipt(models.Model):
+    class Method(models.TextChoices):
+        POS = 'POS', 'پوز'
+        CHEQUE = 'CHEQUE', 'چک'
+        CASH = 'CASH', 'نقدی'
+    class Bank(models.TextChoices):
+        MEHR = 'MEHR', 'مهر'
+        SAMAN = 'SAMAN', 'سامان'
+        SADERAT = 'SADERAT', 'صادرات'
+        TEJARAT = 'TEJARAT', 'تجارت'
+        MELLI = 'MELLI', 'ملی'
+        POST_BANK = 'POST_BANK', 'پست بانک'
+        MELLAT = 'MELLAT', 'ملت'
+        OTHER = 'OTHER', 'سایر'
+    method = models.CharField('روش دریافت', max_length=10, choices=Method.choices)
+    payer_name = models.CharField('پرداخت‌کننده / فروشگاه', max_length=200, blank=True)
+    customer = models.ForeignKey('customers.Customer', verbose_name='مشتری (اختیاری)', null=True, blank=True, on_delete=models.SET_NULL)
+    order = models.ForeignKey('sales.Order', verbose_name='فاکتور مرتبط (اختیاری)', null=True, blank=True, on_delete=models.SET_NULL)
+    amount = models.DecimalField('مبلغ (ریال)', max_digits=20, decimal_places=2, validators=[MinValueValidator(Decimal('0.01'))])
+    bank = models.CharField('بانک / دستگاه پوز', max_length=20, choices=Bank.choices, blank=True)
+    other_bank_name = models.CharField('نام بانک دیگر', max_length=100, blank=True)
+    reference_number = models.CharField('شماره پیگیری / چک', max_length=120, blank=True)
+    received_at = models.DateTimeField('زمان دریافت', default=timezone.now, db_index=True)
+    due_date = models.DateField('سررسید چک', null=True, blank=True)
+    is_void = models.BooleanField('ابطال شده', default=False)
+    description = models.TextField('توضیحات', blank=True, max_length=1000)
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering = ['received_at','id']
+        verbose_name = 'دریافت حسابداری'
+        verbose_name_plural = 'دریافت‌های حسابداری'
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name='accounting_receipt_positive'), models.UniqueConstraint(fields=['method','bank','reference_number'], condition=~models.Q(reference_number=''), name='accounting_receipt_unique_reference')]
+    def __str__(self): return f'{self.payer_name} - {self.amount}'
+    @property
+    def bank_label(self): return self.other_bank_name if self.bank == self.Bank.OTHER else self.get_bank_display()
+    def clean(self):
+        from django.core.exceptions import ValidationError
+        if not self.payer_name and self.customer_id: self.payer_name = self.customer.store_name
+        errors = {}
+        if not self.payer_name.strip(): errors['payer_name'] = 'نام پرداخت‌کننده یا مشتری را مشخص کنید.'
+        if self.method in {self.Method.POS,self.Method.CHEQUE} and not self.bank: errors['bank'] = 'بانک را انتخاب کنید.'
+        if self.bank == self.Bank.OTHER and not self.other_bank_name.strip(): errors['other_bank_name'] = 'نام بانک را وارد کنید.'
+        if self.method == self.Method.CHEQUE and not self.due_date: errors['due_date'] = 'سررسید چک را وارد کنید.'
+        if self.method != self.Method.CHEQUE and self.due_date: errors['due_date'] = 'سررسید فقط برای چک مجاز است.'
+        if self.method == self.Method.CASH and self.bank: errors['bank'] = 'دریافت نقدی بانک ندارد.'
+        if self.order_id and self.customer_id and self.order.customer_id != self.customer_id: errors['order'] = 'فاکتور متعلق به این مشتری نیست.'
+        if errors: raise ValidationError(errors)

@@ -17,7 +17,12 @@ class OrderAdmin(admin.ModelAdmin):
     def has_delete_permission(self, request, obj=None): return False
 
 
-admin.site.register(Product)
+@admin.register(Product)
+class ProductAdmin(admin.ModelAdmin):
+    list_display = ['name','sku','unit','include_in_daily_cream_report']
+    list_editable = ['include_in_daily_cream_report']
+    list_filter = ['include_in_daily_cream_report','unit']
+    search_fields = ['name','sku']
 admin.site.register(Order, OrderAdmin)
 # Leads are edited through the validated API as well.
 class LeadAdmin(admin.ModelAdmin):

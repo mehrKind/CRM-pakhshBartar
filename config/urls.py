@@ -8,6 +8,7 @@ from rest_framework_simplejwt.views import (
 from system_settings.releases import LatestReleaseView, ReleaseDownloadView
 
 urlpatterns = [
+    path("api/integrations/accounting/", include("reports.integration_urls")),
     path('api/app/releases/latest/', LatestReleaseView.as_view(), name='app-release-latest'),
     path('api/app/releases/<int:pk>/download/', ReleaseDownloadView.as_view(), name='app-release-download'),
     path("api/settings/", include("system_settings.urls")),
