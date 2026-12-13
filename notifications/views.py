@@ -36,6 +36,13 @@ class NotificationViewSet(viewsets.ModelViewSet):
         return qs
     def perform_create(self, serializer):
         serializer.save(created_by=self.request.user)
+    @action(detail=False, methods=['get'])
+    def unread_count(self, request):
+        # A scheduled notification must not light the badge before publication.
+        rows = self.get_queryset().filter(
+            publish_at__lte=timezone.now(), is_read=False,
+        ).filter(Q(audience='ALL') | Q(audience=request.user.role))
+        return Response({'unread_count': rows.count()}, headers={'Cache-Control': 'no-store'})
     @action(detail=True, methods=['post'])
     def read(self, request, pk=None):
         item = self.get_object()

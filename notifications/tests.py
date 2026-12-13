@@ -38,3 +38,28 @@ class NotificationTests(APITestCase):
             self.assertEqual(self.client.post('/api/notifications/',self.body).status_code,403)
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get('/api/notifications/').status_code,401)
+
+    def test_unread_badge_counts_published_audience_and_current_user(self):
+        published = Notification.objects.create(created_by=self.manager, **self.body)
+        Notification.objects.create(created_by=self.manager, **{**self.body, 'audience': 'MARKETER'})
+        Notification.objects.create(created_by=self.manager, publish_at=timezone.now()+timedelta(days=1), **self.body)
+        response = self.client.get('/api/notifications/unread_count/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.data['unread_count'], 1)
+        self.assertEqual(response['Cache-Control'], 'no-store')
+        self.client.post(f'/api/notifications/{published.pk}/read/')
+        self.assertEqual(self.client.get('/api/notifications/unread_count/').data['unread_count'], 0)
+        other = get_user_model().objects.create_user(username='other-manager', role='MANAGER')
+        self.client.force_authenticate(other)
+        self.assertEqual(self.client.get('/api/notifications/unread_count/').data['unread_count'], 1)
+        self.client.force_authenticate(None)
+        self.assertEqual(self.client.get('/api/notifications/unread_count/').status_code, 401)
+
+    def test_badge_respects_existing_notification_access(self):
+        from system_settings.models import AccessPolicy
+        secretary = get_user_model().objects.create_user(username='badge-secretary', role='SECRETARY')
+        self.client.force_authenticate(secretary)
+        self.assertEqual(self.client.get('/api/notifications/unread_count/').status_code, 403)
+        AccessPolicy.objects.create(user=secretary, matrix={'notifications': {'view': True}})
+        Notification.objects.create(created_by=self.manager, **{**self.body, 'audience': 'SECRETARY'})
+        self.assertEqual(self.client.get('/api/notifications/unread_count/').data['unread_count'], 1)
