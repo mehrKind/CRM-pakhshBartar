@@ -28,6 +28,7 @@ python manage.py test
 ```
 
 See [SALES_REPORTS.md](SALES_REPORTS.md) for sales reporting documentation.
+See [SALES_INVOICES.md](SALES_INVOICES.md) for sales invoices, returns and Android 1.0.2 deployment.
 
 
 ## انتشار نسخه جدید برنامه اندروید

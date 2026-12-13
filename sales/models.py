@@ -93,3 +93,37 @@ class SalesNotice(models.Model):
     detail = models.TextField(max_length=2000, blank=True)
     hidden = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
+
+
+class Invoice(models.Model):
+    class Kind(models.TextChoices):
+        SALE = 'SALE', 'فاکتور فروش'
+        RETURN = 'RETURN', 'برگشت از فروش'
+
+    client_reference = models.UUIDField(unique=True)
+    request_hash = models.CharField(max_length=64, blank=True)
+    number = models.CharField(max_length=80, unique=True)
+    kind = models.CharField(max_length=6, choices=Kind.choices)
+    customer = models.ForeignKey('customers.Customer', on_delete=models.PROTECT, related_name='invoices')
+    order = models.OneToOneField(Order, null=True, blank=True, on_delete=models.PROTECT, related_name='invoice')
+    source = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='returns')
+    date = models.DateField()
+    discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    tax_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    subtotal = models.DecimalField(max_digits=20, decimal_places=2)
+    discount_amount = models.DecimalField(max_digits=20, decimal_places=2)
+    tax_amount = models.DecimalField(max_digits=20, decimal_places=2)
+    total = models.DecimalField(max_digits=20, decimal_places=2)
+    previous_balance = models.DecimalField(max_digits=20, decimal_places=2)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+
+class InvoiceLine(models.Model):
+    invoice = models.ForeignKey(Invoice, on_delete=models.CASCADE, related_name='items')
+    order_item = models.ForeignKey(OrderItem, on_delete=models.PROTECT, related_name='invoice_lines')
+    quantity = models.DecimalField(max_digits=14, decimal_places=3)
+    unit_price = models.DecimalField(max_digits=18, decimal_places=2)
