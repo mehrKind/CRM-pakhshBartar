@@ -79,6 +79,7 @@ class IntegrationToken(models.Model):
 
 class AccountingReceipt(models.Model):
     class Method(models.TextChoices):
+        TRANSFER = 'TRANSFER', 'حواله'
         POS = 'POS', 'پوز'
         CHEQUE = 'CHEQUE', 'چک'
         CASH = 'CASH', 'نقدی'
@@ -124,3 +125,25 @@ class AccountingReceipt(models.Model):
         if self.method == self.Method.CASH and self.bank: errors['bank'] = 'دریافت نقدی بانک ندارد.'
         if self.order_id and self.customer_id and self.order.customer_id != self.customer_id: errors['order'] = 'فاکتور متعلق به این مشتری نیست.'
         if errors: raise ValidationError(errors)
+
+
+class TreasuryEntry(models.Model):
+    client_reference = models.UUIDField(unique=True)
+    request_hash = models.CharField(max_length=64)
+    direction = models.CharField(max_length=3, choices=[('IN','دریافت'),('OUT','پرداخت')])
+    method = models.CharField(max_length=10, choices=AccountingReceipt.Method.choices)
+    party_name = models.CharField(max_length=200)
+    customer = models.ForeignKey('customers.Customer', null=True, blank=True, on_delete=models.PROTECT)
+    amount = models.DecimalField(max_digits=20, decimal_places=2, validators=[MinValueValidator(Decimal('.01'))])
+    date = models.DateField()
+    due_date = models.DateField(null=True, blank=True)
+    reference_number = models.CharField(max_length=120, blank=True)
+    sayad_id = models.CharField(max_length=16, blank=True)
+    bank_account = models.CharField(max_length=200, blank=True)
+    account_number = models.CharField(max_length=100, blank=True)
+    description = models.TextField(max_length=1000, blank=True)
+    receipt = models.OneToOneField(AccountingReceipt, null=True, blank=True, on_delete=models.PROTECT)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+    class Meta:
+        ordering = ['-date','-id']

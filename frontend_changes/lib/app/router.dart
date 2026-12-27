@@ -1,3 +1,4 @@
+import '../features/treasury/treasury_page.dart';
 import '../features/account/account_page.dart';
 import '../features/settings/settings_page.dart';
 import '../features/notifications/notifications_page.dart';
@@ -26,6 +27,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/splash', builder: (context, state) => const SplashPage()),
       GoRoute(path: '/login', builder: (context, state) => const LoginPage()),
       for (final section in [
+        'treasury',
         'purchases',
         'sales',
         'marketers',
@@ -45,6 +47,10 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: '/dashboard',
         builder: (context, state) => const DashboardPage(),
         routes: [
+          GoRoute(
+            path: 'treasury',
+            builder: (context, state) => const TreasuryPage(),
+          ),
           GoRoute(
             path: 'account',
             builder: (context, state) => const AccountPage(),

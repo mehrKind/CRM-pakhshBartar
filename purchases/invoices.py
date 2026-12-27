@@ -19,8 +19,9 @@ ZERO = Decimal(0)
 def money(v): return v.quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
 
 def supplier_balance(name):
-    # Existing purchases are included; no supplier payments ledger exists yet.
-    return money(sum((p.total_cost for p in Purchase.objects.filter(supplier=name).prefetch_related('expenses')), ZERO))
+    from system_settings.models import TreasuryEntry
+    paid = sum((e.amount for e in TreasuryEntry.objects.filter(direction='OUT',party_name=name)), ZERO)
+    return money(sum((p.total_cost for p in Purchase.objects.filter(supplier=name).prefetch_related('expenses')), ZERO)-paid)
 
 class LineInput(serializers.Serializer):
     product = serializers.PrimaryKeyRelatedField(queryset=Product.objects.all())

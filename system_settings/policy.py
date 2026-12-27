@@ -1,4 +1,4 @@
-RESOURCES = {'customers':'مشتریان','activities':'فعالیت‌ها','complaints':'شکایات','notes':'یادداشت‌ها','marketers':'بازاریاب‌ها','reports':'گزارش‌ها','sales':'فروش','purchases':'خرید','notifications':'اعلان‌ها','settings':'تنظیمات'}
+RESOURCES = {'treasury':'خزانه‌داری','customers':'مشتریان','activities':'فعالیت‌ها','complaints':'شکایات','notes':'یادداشت‌ها','marketers':'بازاریاب‌ها','reports':'گزارش‌ها','sales':'فروش','purchases':'خرید','notifications':'اعلان‌ها','settings':'تنظیمات'}
 OPERATIONS = ['view','create','update','delete']
 def resource_for(path):
     if '/notes/' in path: return 'notes'
