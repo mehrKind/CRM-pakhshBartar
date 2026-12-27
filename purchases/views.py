@@ -71,6 +71,7 @@ class PurchaseViewSet(viewsets.ModelViewSet):
         return rows
     @transaction.atomic
     def perform_destroy(self,instance):
+        if instance.invoice_lines.exists(): raise ValidationError('خرید مرتبط با فاکتور قطعی قابل حذف نیست.')
         instance=Purchase.objects.select_for_update().get(pk=instance.pk)
         product=Product.objects.select_for_update().get(pk=instance.product_id)
         if product.stock_quantity is None or product.stock_quantity<instance.quantity:
@@ -92,7 +93,7 @@ class PurchaseViewSet(viewsets.ModelViewSet):
         value=sum((p.stock_quantity*p.cost_price for p in products if p.stock_quantity is not None),Decimal(0))
         month=list(Purchase.objects.filter(purchased_at__gte=start,purchased_at__lt=end).select_related('product').prefetch_related('expenses'))
         kg=[p for p in month if p.product.unit=='kg']
-        bought=sum((p.quantity for p in kg),Decimal(0));cost=sum((p.total_cost for p in kg),Decimal(0))
+        bought=sum((p.quantity-p.returned_quantity for p in kg),Decimal(0));cost=sum((p.total_cost for p in kg),Decimal(0))
         return Response({'inventory_value':str(value),'stock_kg':str(qty),'unknown_stock_count':sum(p.stock_quantity is None for p in products),'average_purchase_price_kg':str((cost/bought).quantize(Decimal('0.01'))) if bought else None,'purchased_kg':str(bought),'period_cost':str(sum((p.total_cost for p in month),Decimal(0)))})
     @action(detail=False,methods=['get'],url_path='products')
     def products(self,request):
@@ -134,6 +135,7 @@ class PurchaseViewSet(viewsets.ModelViewSet):
     @transaction.atomic
     def expenses(self,request,pk=None,expense_id=None):
         purchase=Purchase.objects.select_for_update().get(pk=self.get_object().pk)
+        if request.method != 'GET' and purchase.invoice_lines.exists(): raise ValidationError('هزینه فاکتور قطعی قابل تغییر نیست.')
         product=Product.objects.select_for_update().get(pk=purchase.product_id)
         instance=get_object_or_404(purchase.expenses.all(),pk=expense_id) if expense_id else None
         if request.method in {'PATCH','DELETE'} and instance is None:raise NotFound('هزینه را مشخص کنید.')

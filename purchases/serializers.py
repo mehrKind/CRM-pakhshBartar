@@ -16,9 +16,13 @@ def expense_total(expense, quantity, cartons):
 
 
 def refresh_prices(product):
-    latest=product.purchases.order_by('-purchased_at','-id').prefetch_related('expenses').first()
+    from django.db.models import F
+    latest=product.purchases.filter(quantity__gt=F('returned_quantity')).order_by('-purchased_at','-id').prefetch_related('expenses').first()
     if latest:
-        product.cost_price=(latest.total_cost/latest.quantity).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
+        invoice_line = latest.invoice_lines.filter(invoice__kind='PURCHASE').first()
+        batch = list(Purchase.objects.filter(invoice_lines__invoice=invoice_line.invoice, product=product).prefetch_related('expenses')) if invoice_line else [latest]
+        net_quantity = sum((p.quantity-p.returned_quantity for p in batch), Decimal(0))
+        product.cost_price=(sum((p.total_cost for p in batch), Decimal(0))/net_quantity).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
         product.sale_price=latest.sale_price
         product.save(update_fields=['cost_price','sale_price'])
 
@@ -56,6 +60,8 @@ class PurchaseSerializer(serializers.ModelSerializer):
         if value>timezone.now().astimezone(ZoneInfo('Asia/Tehran')).date(): raise serializers.ValidationError('تاریخ خرید نمی‌تواند در آینده باشد.')
         return value
     def validate(self,attrs):
+        if self.instance and self.instance.invoice_lines.exists():
+            raise serializers.ValidationError('خرید مرتبط با فاکتور قطعی قابل ویرایش نیست؛ برگشت از خرید ثبت کنید.')
         if self.instance and 'client_reference' in attrs and attrs['client_reference']!=self.instance.client_reference:
             raise serializers.ValidationError({'client_reference':'شناسه ثبت قابل تغییر نیست.'})
         if not self.instance and not attrs.get('product') and not attrs.get('product_name'):

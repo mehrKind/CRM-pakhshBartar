@@ -19,6 +19,7 @@ def purchase_today():
 
 
 class Purchase(models.Model):
+    returned_quantity = models.DecimalField(max_digits=14, decimal_places=3, default=0)
     client_reference = models.UUIDField(default=uuid4, unique=True, editable=False)
     supplier = models.CharField(max_length=200)
     product = models.ForeignKey('sales.Product', on_delete=models.PROTECT, related_name='purchases')
@@ -36,7 +37,7 @@ class Purchase(models.Model):
         ordering = ['-purchased_at','-id']
         constraints = [models.CheckConstraint(condition=Q(quantity__gt=0,unit_price__gte=0,sale_price__gte=0),name='purchase_positive_values')]
     @property
-    def base_cost(self): return (self.quantity*self.unit_price).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
+    def base_cost(self): return ((self.quantity-self.returned_quantity)*self.unit_price).quantize(Decimal('0.01'),rounding=ROUND_HALF_UP)
     @property
     def extra_cost(self): return sum((-x.total_amount if x.kind=='DISCOUNT' else x.total_amount for x in self.expenses.all()),Decimal(0))
     @property
@@ -63,3 +64,33 @@ class PurchaseExpense(models.Model):
     class Meta:
         ordering = ['id']
         constraints=[models.CheckConstraint(condition=Q(amount__gte=0),name='purchase_expense_nonnegative')]
+
+
+class PurchaseInvoice(models.Model):
+    client_reference = models.UUIDField(unique=True)
+    request_hash = models.CharField(max_length=64)
+    number = models.CharField(max_length=80, unique=True)
+    kind = models.CharField(max_length=8, choices=[('PURCHASE', 'خرید'), ('RETURN', 'برگشت از خرید')])
+    supplier = models.CharField(max_length=200, db_index=True)
+    source = models.ForeignKey('self', null=True, blank=True, on_delete=models.PROTECT, related_name='returns')
+    date = models.DateField()
+    discount_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    tax_percent = models.DecimalField(max_digits=5, decimal_places=2, default=0)
+    subtotal = models.DecimalField(max_digits=20, decimal_places=2)
+    discount_amount = models.DecimalField(max_digits=20, decimal_places=2)
+    tax_amount = models.DecimalField(max_digits=20, decimal_places=2)
+    total = models.DecimalField(max_digits=20, decimal_places=2)
+    previous_balance = models.DecimalField(max_digits=20, decimal_places=2)
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+
+class PurchaseInvoiceLine(models.Model):
+    invoice = models.ForeignKey(PurchaseInvoice, on_delete=models.CASCADE, related_name='items')
+    purchase = models.ForeignKey(Purchase, on_delete=models.PROTECT, related_name='invoice_lines')
+    quantity = models.DecimalField(max_digits=14, decimal_places=3)
+    unit_price = models.DecimalField(max_digits=18, decimal_places=2)
+    is_gift = models.BooleanField(default=False)
